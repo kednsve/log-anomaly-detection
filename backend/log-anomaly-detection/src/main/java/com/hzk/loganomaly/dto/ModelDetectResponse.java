@@ -21,10 +21,6 @@ public class ModelDetectResponse {
      * 异常IP数
      */
     private int abnormalIpCount;
-    /**
-     * 耗时
-     */
-    private long elapsedMs;
 
     private List<IpScore> scores;
 

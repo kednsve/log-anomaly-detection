@@ -59,6 +59,18 @@ public class DetectServiceImpl implements DetectService {
     }
 
     /**
+     * 检验模型检测是否在线
+     */
+    private boolean chkModel() {
+        try {
+            modelDetectClient.checkOnline();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * 抢占规则层
      */
     private boolean claimRule(Long taskId) {
@@ -120,6 +132,39 @@ public class DetectServiceImpl implements DetectService {
                         .set(UploadTask::getModelDetail, null));
     }
 
+    @Override
+    public void ruleDetectFail(Long taskId) {
+        uploadTaskService.update(
+                new LambdaUpdateWrapper<UploadTask>()
+                        .eq(UploadTask::getId, taskId)
+                        .eq(UploadTask::getRuleDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getRuleDetect, DetectState.FAILED.getCode())
+                        .set(UploadTask::getRuleDetail, null));
+    }
+
+    @Override
+    public void modelDetectFail(Long taskId) {
+        uploadTaskService.update(
+                new LambdaUpdateWrapper<UploadTask>()
+                        .eq(UploadTask::getId, taskId)
+                        .eq(UploadTask::getModelDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getModelDetect, DetectState.FAILED.getCode())
+                        .set(UploadTask::getModelDetail, null));
+    }
+
+    @Override
+    public void bothDetectFail(Long taskId) {
+        uploadTaskService.update(
+                new LambdaUpdateWrapper<UploadTask>()
+                        .eq(UploadTask::getId, taskId)
+                        .eq(UploadTask::getRuleDetect, DetectState.DETECTING.getCode())
+                        .eq(UploadTask::getModelDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getRuleDetect, DetectState.FAILED.getCode())
+                        .set(UploadTask::getRuleDetail, null)
+                        .set(UploadTask::getModelDetect, DetectState.FAILED.getCode())
+                        .set(UploadTask::getModelDetail, null));
+    }
+
     /**
      * 修改检测状态
      */
@@ -136,16 +181,6 @@ public class DetectServiceImpl implements DetectService {
         uploadTaskService.update(wrapper);
     }
 
-    /**
-     * 统计每条规则命中的 IP 数
-     */
-    private Map<String, Integer> countByRule(Map<String, List<RuleHit>> hitMap) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        hitMap.values().forEach(
-                hits ->
-                        hits.forEach(hit -> counts.merge(hit.type(), 1, Integer::sum)));
-        return counts;
-    }
 
     // 规则检测
     @Override
@@ -209,6 +244,8 @@ public class DetectServiceImpl implements DetectService {
         if (!modelDetectConfig.isEnabled()) {
             throw new BusinessException(409, "模型检测未启用");
         }
+        if (!chkModel())
+            throw new BusinessException(503, "模型检测离线");
         if (!claimModel(taskId)) {
             throw new BusinessException(409, "该任务的模型检测正在执行中");
         }
@@ -257,6 +294,9 @@ public class DetectServiceImpl implements DetectService {
         validateTask(taskId);
         if (!modelDetectConfig.isEnabled()) {
             throw new BusinessException(409, "模型检测未启用");
+        }
+        if (!chkModel()) {
+            throw new BusinessException(503, "模型检测离线");
         }
         if (!claimBoth(taskId)) {
             throw new BusinessException(409, "该任务正在检测中");

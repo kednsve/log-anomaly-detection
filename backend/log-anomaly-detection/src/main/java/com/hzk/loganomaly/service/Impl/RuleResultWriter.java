@@ -2,9 +2,7 @@ package com.hzk.loganomaly.service.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.hzk.loganomaly.common.constant.AlertSource;
-import com.hzk.loganomaly.common.constant.AlertStatus;
-import com.hzk.loganomaly.common.constant.DetectResult;
+import com.hzk.loganomaly.common.constant.*;
 import com.hzk.loganomaly.entity.AccessLog;
 import com.hzk.loganomaly.entity.Alert;
 import com.hzk.loganomaly.rule.IpFeature;

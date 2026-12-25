@@ -34,15 +34,30 @@ public class DetectController {
         switch (detectDTO.getMode()) {
             case RULE :
                 detectService.claimRuleDetect(taskId);
-                detectService.runRuleAsync(taskId);
+                try {
+                    detectService.runRuleAsync(taskId);
+                }catch (Exception e){
+                    detectService.ruleDetectFail(taskId);
+                    throw e;
+                }
                 break;
             case MODEL :
                 detectService.claimModelDetect(taskId);
-                detectService.runModelAsync(taskId);
+                try {
+                    detectService.runModelAsync(taskId);
+                }catch (Exception e){
+                    detectService.modelDetectFail(taskId);
+                    throw e;
+                }
                 break;
             case BOTH :
                 detectService.claimDetectAll(taskId);
-                detectService.runAllAsync(taskId);
+                try {
+                    detectService.runAllAsync(taskId);
+                }catch (Exception e){
+                    detectService.bothDetectFail(taskId);
+                    throw e;
+                }
                 break;
             default:
                 throw new BusinessException(400, "无效的检测模式");

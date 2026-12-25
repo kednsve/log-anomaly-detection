@@ -12,4 +12,6 @@ public class ModelDetectConfig {
     private String baseUrl;
     private int connectTimeoutMs;
     private int readTimeoutMs;
+    private int onlineConnectTimeoutMs = 1000;
+    private int onlineReadTimeoutMs = 3000;
 }

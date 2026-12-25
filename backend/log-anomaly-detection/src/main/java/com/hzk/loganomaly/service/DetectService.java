@@ -6,6 +6,9 @@ public interface DetectService {
     void claimModelDetect(Long taskId);
 
     void claimDetectAll(Long taskId);
+    void ruleDetectFail(Long taskId);
+    void modelDetectFail(Long taskId);
+    void bothDetectFail(Long taskId);
 
     void runRuleAsync(Long taskId);
 

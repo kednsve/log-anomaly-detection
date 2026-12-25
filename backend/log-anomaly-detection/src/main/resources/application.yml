@@ -94,3 +94,5 @@ my-config:
     base-url: http://localhost:8000/api
     connect-timeout-ms: 3000
     read-timeout-ms: 60000
+    online-connect-timeout-ms: 1000
+    online-read-timeout-ms: 3000

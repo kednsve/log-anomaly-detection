@@ -28,8 +28,8 @@ public class ModelDetectClient {
                 .requestFactory(factory)
                 .build();
         SimpleClientHttpRequestFactory onlineFactory = new SimpleClientHttpRequestFactory();
-        onlineFactory.setConnectTimeout(config.getConnectTimeoutMs());
-        onlineFactory.setReadTimeout(config.getReadTimeoutMs());
+        onlineFactory.setConnectTimeout(config.getOnlineConnectTimeoutMs());
+        onlineFactory.setReadTimeout(config.getOnlineReadTimeoutMs());
         this.onlineClient = RestClient.builder()
                                       .baseUrl(config.getBaseUrl())
                                       .requestFactory(onlineFactory)
@@ -66,8 +66,8 @@ public class ModelDetectClient {
             throw new IllegalStateException("模型服务返回空响应");
         }
         log.info(
-                "模型服务检测完成：taskId={}，IP {} 个，异常 {} 个，耗时 {} ms",
-                taskId, response.getIpCount(), response.getAbnormalIpCount(), response.getElapsedMs()
+                "模型服务检测完成：taskId={}，IP {} 个，异常 {} 个",
+                taskId, response.getIpCount(), response.getAbnormalIpCount()
         );
         return response;
     }
