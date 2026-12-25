@@ -15,19 +15,19 @@ import java.util.UUID;
 
 @Slf4j
 @RestController
-@RequestMapping("/uploadTask")
+@RequestMapping("/api/upload-task")
 @RequiredArgsConstructor
 public class UploadTaskController {
     private final UploadTaskService uploadTaskService;
 
-    @PostMapping("/csv")
+    @PostMapping
     public Result uploadCSV(@RequestParam(value = "file", required = false) MultipartFile file) {
         if (file == null || file.isEmpty()) {
             return Result.error("上传文件为空");
         }
         String originalFilename = file.getOriginalFilename();
         if (originalFilename == null || !originalFilename.toLowerCase().endsWith(".csv")) {
-            return Result.error("仅支持csv文件");
+            return Result.error("请上传csv文件");
         }
         String tempDirPath = System.getProperty("java.io.tmpdir") + File.separator + "log_anomaly_temp";
         File dir = new File(tempDirPath);
@@ -61,8 +61,8 @@ public class UploadTaskController {
      * @param taskId 任务ID
      * @return 任务对象
      */
-    @GetMapping("/polling")
-    public Result polling(@RequestParam(required = false) Long taskId){
+    @GetMapping("/{taskId}")
+    public Result getById(@PathVariable Long taskId) {
         if (taskId == null) {
             return Result.error("查询id为空");
         }
@@ -73,8 +73,8 @@ public class UploadTaskController {
         return Result.success(uploadTask);
     }
 
-    @GetMapping("/query")
-    public Result uploadTaskQuery(UploadTaskDTO uploadTaskDTO) {
+    @GetMapping
+    public Result list(UploadTaskDTO uploadTaskDTO) {
         return Result.success(uploadTaskService.query(uploadTaskDTO));
     }
 

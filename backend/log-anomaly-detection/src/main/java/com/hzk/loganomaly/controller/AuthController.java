@@ -11,7 +11,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/login")
+@RequestMapping("/api/login")
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthService authService;
@@ -27,6 +27,7 @@ public class AuthController {
         return Result.success(loginVO);
     }
     /**
+     * 仅测试用
      * reset password
      */
     @PutMapping
