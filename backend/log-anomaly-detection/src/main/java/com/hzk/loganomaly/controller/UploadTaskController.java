@@ -1,6 +1,7 @@
 package com.hzk.loganomaly.controller;
 
 import com.hzk.loganomaly.common.Result;
+import com.hzk.loganomaly.common.constant.UploadStatus;
 import com.hzk.loganomaly.dto.UploadTaskDTO;
 import com.hzk.loganomaly.entity.UploadTask;
 import com.hzk.loganomaly.service.UploadTaskService;
@@ -47,7 +48,7 @@ public class UploadTaskController {
                 localFile.delete();
             }
             if (task != null) {
-                task.setStatus(2);
+                task.setStatus(UploadStatus.FAIL.getCode());
                 task.setFailDetail("任务提交失败");
                 task.setFinishTime(LocalDateTime.now());
                 uploadTaskService.updateById(task);
@@ -68,7 +69,7 @@ public class UploadTaskController {
         }
         UploadTask uploadTask = uploadTaskService.getById(taskId);
         if (uploadTask == null) {
-            return Result.error("上传任务不存在");
+            return Result.error(404,"上传任务不存在");
         }
         return Result.success(uploadTask);
     }

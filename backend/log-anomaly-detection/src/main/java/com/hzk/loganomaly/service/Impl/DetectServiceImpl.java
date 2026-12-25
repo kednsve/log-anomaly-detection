@@ -2,6 +2,8 @@ package com.hzk.loganomaly.service.Impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.hzk.loganomaly.common.constant.DetectState;
+import com.hzk.loganomaly.common.constant.UploadStatus;
 import com.hzk.loganomaly.common.exception.BusinessException;
 import com.hzk.loganomaly.config.ModelDetectConfig;
 import com.hzk.loganomaly.dto.ModelDetectResponse;
@@ -48,7 +50,7 @@ public class DetectServiceImpl implements DetectService {
         if (uploadTask == null) {
             throw new BusinessException(404, "上传任务不存在");
         }
-        if (uploadTask.getStatus() == null || uploadTask.getStatus() != 1) {
+        if (uploadTask.getStatus() == null || uploadTask.getStatus() != UploadStatus.SUCCESS.getCode()) {
             throw new BusinessException(409, "上传任务尚未完成");
         }
         if (uploadTask.getSuccessRows() == null || uploadTask.getSuccessRows() == 0) {
@@ -63,9 +65,14 @@ public class DetectServiceImpl implements DetectService {
         return uploadTaskService.update(
                 new LambdaUpdateWrapper<UploadTask>()
                         .eq(UploadTask::getId, taskId)
-                        .eq(UploadTask::getStatus, 1)
-                        .in(UploadTask::getRuleDetect, 0, 2, 3)
-                        .set(UploadTask::getRuleDetect, 1)
+                        .eq(UploadTask::getStatus, UploadStatus.SUCCESS.getCode())
+                        .in(
+                                UploadTask::getRuleDetect,
+                                DetectState.NOT_DETECTED.getCode(),
+                                DetectState.SUCCESS.getCode(),
+                                DetectState.FAILED.getCode()
+                        )
+                        .set(UploadTask::getRuleDetect, DetectState.DETECTING.getCode())
                         .set(UploadTask::getRuleDetail, null));
     }
 
@@ -76,9 +83,14 @@ public class DetectServiceImpl implements DetectService {
         return uploadTaskService.update(
                 new LambdaUpdateWrapper<UploadTask>()
                         .eq(UploadTask::getId, taskId)
-                        .eq(UploadTask::getStatus, 1)
-                        .in(UploadTask::getModelDetect, 0, 2, 3)
-                        .set(UploadTask::getModelDetect, 1)
+                        .eq(UploadTask::getStatus, UploadStatus.SUCCESS.getCode())
+                        .in(
+                                UploadTask::getModelDetect,
+                                DetectState.NOT_DETECTED.getCode(),
+                                DetectState.SUCCESS.getCode(),
+                                DetectState.FAILED.getCode()
+                        )
+                        .set(UploadTask::getModelDetect, DetectState.DETECTING.getCode())
                         .set(UploadTask::getModelDetail, null));
     }
 
@@ -89,11 +101,21 @@ public class DetectServiceImpl implements DetectService {
         return uploadTaskService.update(
                 new LambdaUpdateWrapper<UploadTask>()
                         .eq(UploadTask::getId, taskId)
-                        .eq(UploadTask::getStatus, 1)
-                        .in(UploadTask::getRuleDetect, 0, 2, 3)
-                        .in(UploadTask::getModelDetect, 0, 2, 3)
-                        .set(UploadTask::getRuleDetect, 1)
-                        .set(UploadTask::getModelDetect, 1)
+                        .eq(UploadTask::getStatus, UploadStatus.SUCCESS.getCode())
+                        .in(
+                                UploadTask::getRuleDetect,
+                                DetectState.NOT_DETECTED.getCode(),
+                                DetectState.SUCCESS.getCode(),
+                                DetectState.FAILED.getCode()
+                        )
+                        .in(
+                                UploadTask::getModelDetect,
+                                DetectState.NOT_DETECTED.getCode(),
+                                DetectState.SUCCESS.getCode(),
+                                DetectState.FAILED.getCode()
+                        )
+                        .set(UploadTask::getRuleDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getModelDetect, DetectState.DETECTING.getCode())
                         .set(UploadTask::getRuleDetail, null)
                         .set(UploadTask::getModelDetail, null));
     }
@@ -161,14 +183,14 @@ public class DetectServiceImpl implements DetectService {
                     "finishedAt", LocalDateTime.now().format(
                             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
             ));
-            markState(taskId, true, 2, detail);
+            markState(taskId, true, DetectState.SUCCESS.getCode(), detail);
             log.info(
                     "任务 {} 规则检测完成：IP {} 个，异常 IP {} 个，耗时 {} ms",
                     taskId, ipFeatures.size(), hitMap.size(), elapsedMs
             );
         } catch (RuntimeException e) {
             try {
-                markState(taskId, true, 3, null);
+                markState(taskId, true, DetectState.FAILED.getCode(), null);
             } catch (Exception markException) {
                 log.error(
                         "更新任务 {} 的规则检测状态失败：{}",
@@ -209,7 +231,7 @@ public class DetectServiceImpl implements DetectService {
                     "finishedAt", LocalDateTime.now().format(
                             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
             ));
-            markState(taskId, false, 2, detail);
+            markState(taskId, false, DetectState.SUCCESS.getCode(), detail);
 
             log.info(
                     "任务 {} 模型检测完成：IP {} 个，异常 IP {} 个，耗时 {} ms",
@@ -217,7 +239,7 @@ public class DetectServiceImpl implements DetectService {
             );
         } catch (RuntimeException e) {
             try {
-                markState(taskId, false, 3, null);
+                markState(taskId, false, DetectState.FAILED.getCode(), null);
             } catch (Exception markException) {
                 log.error(
                         "更新任务 {} 的模型检测状态失败：{}",

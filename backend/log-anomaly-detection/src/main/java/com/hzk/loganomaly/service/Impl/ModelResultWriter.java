@@ -2,6 +2,9 @@ package com.hzk.loganomaly.service.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.hzk.loganomaly.common.constant.AlertSource;
+import com.hzk.loganomaly.common.constant.AlertStatus;
+import com.hzk.loganomaly.common.constant.DetectResult;
 import com.hzk.loganomaly.dto.ModelDetectResponse;
 import com.hzk.loganomaly.entity.AccessLog;
 import com.hzk.loganomaly.entity.Alert;
@@ -16,7 +19,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -47,17 +49,17 @@ public class ModelResultWriter {
                 new LambdaUpdateWrapper<AccessLog>()
                         .eq(AccessLog::getUploadTaskId, taskId)
                         .set(AccessLog::getModelScore, 0.0)
-                        .set(AccessLog::getModelAbnormal, 0)
+                        .set(AccessLog::getModelAbnormal, DetectResult.NORMAL.getCode())
                         .setSql("final_abnormal = rule_abnormal"));
 
         // 2. 告警合并：both → rule（保留规则层内容），再删模型层告警
         alertService.update(new LambdaUpdateWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)
-                                    .eq(Alert::getAlertSource, "both")
-                                    .set(Alert::getAlertSource, "rule"));
+                                    .eq(Alert::getAlertSource, AlertSource.BOTH.getSource())
+                                    .set(Alert::getAlertSource, AlertSource.RULE.getSource()));
         alertService.remove(new LambdaQueryWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)
-                                    .eq(Alert::getAlertSource, "model"));
+                                    .eq(Alert::getAlertSource, AlertSource.MODEL.getSource()));
 
         // 3. 规则层告警，按 IP 建索引
         Map<String, Alert> ruleAlerts = alertService
@@ -80,23 +82,23 @@ public class ModelResultWriter {
                                 .eq(AccessLog::getUploadTaskId, taskId)
                                 .eq(AccessLog::getIp, score.getIp())
                                 .set(AccessLog::getModelScore, score.getScore())
-                                .set(AccessLog::getModelAbnormal, 1)
-                                .set(AccessLog::getFinalAbnormal, 1));
+                                .set(AccessLog::getModelAbnormal, DetectResult.ABNORMAL.getCode())
+                                .set(AccessLog::getFinalAbnormal, DetectResult.ABNORMAL.getCode()));
 
                 Alert existing = ruleAlerts.get(score.getIp());
                 if (existing != null) {
                     // 规则已告警，来源置为 both
-                    existing.setAlertSource("both");
+                    existing.setAlertSource(AlertSource.BOTH.getSource());
                     alertService.updateById(existing);
                 } else {
                     Alert alert = new Alert();
                     alert.setTaskId(taskId);
                     alert.setIp(score.getIp());
                     alert.setAlertType("模型检测异常");
-                    alert.setAlertSource("model");
+                    alert.setAlertSource(AlertSource.MODEL.getSource());
                     alert.setDescription(String.format("Isolation Forest 判定为异常，异常分数 %.2f",score.getScore()));
                     alert.setTriggerTime(parseTime(score.getLastAccessTime()));
-                    alert.setStatus(0);
+                    alert.setStatus(AlertStatus.UNPROCESSED.getCode());
                     inserts.add(alert);
                 }
             }

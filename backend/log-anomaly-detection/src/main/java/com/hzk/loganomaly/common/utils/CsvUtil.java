@@ -4,6 +4,7 @@ import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.annotation.ExcelProperty;
 import com.alibaba.excel.context.AnalysisContext;
 import com.alibaba.excel.read.listener.ReadListener;
+import com.hzk.loganomaly.common.constant.DetectResult;
 import com.hzk.loganomaly.entity.AccessLog;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -93,9 +94,9 @@ public class CsvUtil {
         log.setDstBytes(parseLong(row.getDstBytes()));
 
         // ===== 异常标记默认值 =====
-        log.setRuleAbnormal(0);
-        log.setModelAbnormal(0);
-        log.setFinalAbnormal(0);
+        log.setRuleAbnormal(DetectResult.NORMAL.getCode());
+        log.setModelAbnormal(DetectResult.NORMAL.getCode());
+        log.setFinalAbnormal(DetectResult.NORMAL.getCode());
 
         // 针对你实体类里的其他非空字段（防止 MyBatis 报错或默认为 null）
         log.setModelScore(0.0);

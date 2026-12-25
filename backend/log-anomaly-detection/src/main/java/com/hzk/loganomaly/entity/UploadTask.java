@@ -46,11 +46,11 @@ public class UploadTask {
      */
     private LocalDateTime finishTime;
     /**
-     * 规则检测状态 0 未检测 1 检测中 2成功 3 失败
+     * 规则检测状态 0 未检测 1 检测中 2 成功 3 失败
      */
     private Integer ruleDetect;
     /**
-     * 模型检测状态 0 未检测 1 检测中 2成功 3 失败
+     * 模型检测状态 0 未检测 1 检测中 2 成功 3 失败
      */
     private Integer modelDetect;
     /** 规则检测结果 */

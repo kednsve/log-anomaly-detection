@@ -1,6 +1,7 @@
 package com.hzk.loganomaly.service.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.hzk.loganomaly.common.constant.DetectState;
 import com.hzk.loganomaly.entity.UploadTask;
 import com.hzk.loganomaly.service.UploadTaskService;
 import lombok.RequiredArgsConstructor;
@@ -26,12 +27,12 @@ public class DetectStateCleaner {
     public void resetStaleDetectStates() {
         boolean ruleCount = uploadTaskService.update(
                 new LambdaUpdateWrapper<UploadTask>()
-                        .eq(UploadTask::getRuleDetect, 1)
-                        .set(UploadTask::getRuleDetect, 3));
+                        .eq(UploadTask::getRuleDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getRuleDetect, DetectState.FAILED.getCode()));
         boolean modelCount = uploadTaskService.update(
                 new LambdaUpdateWrapper<UploadTask>()
-                        .eq(UploadTask::getModelDetect, 1)
-                        .set(UploadTask::getModelDetect, 3));
+                        .eq(UploadTask::getModelDetect, DetectState.DETECTING.getCode())
+                        .set(UploadTask::getModelDetect, DetectState.FAILED.getCode()));
         if (ruleCount || modelCount) {
             log.warn("启动清理：残留检测中状态已置为失败");
         }

@@ -1,14 +1,24 @@
 import uvicorn
-from fastapi import FastAPI
-from api.detect import router as detect_router
+from fastapi import APIRouter, FastAPI
+from api.detect import detect
+from api.schema import DetectResponse, DetectRequest
 
 app = FastAPI()
 
-app.include_router(detect_router)
+api_router = APIRouter(prefix="/api")
 
-@app.get("/online")
+
+@api_router.get("/online")
 def health():
-    return {"status": "ok"}
+    return {"code": 200, "msg": "model online", "data": None}
+
+
+@api_router.post("/detect", response_model=DetectResponse)
+def run_detect(req: DetectRequest):
+    return detect(req)
+
+
+app.include_router(api_router)
 
 if __name__ == '__main__':
     uvicorn.run(app, host="0.0.0.0", port=8000)

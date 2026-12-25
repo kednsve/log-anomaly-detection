@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hzk.loganomaly.common.constant.UploadStatus;
 import com.hzk.loganomaly.common.utils.ChkNotNull;
 import com.hzk.loganomaly.common.utils.CsvUtil;
 import com.hzk.loganomaly.dto.UploadTaskDTO;
@@ -38,7 +39,7 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
     public UploadTask createTask(String fileName) {
         UploadTask uploadTask = new UploadTask();
         uploadTask.setFileName(fileName);
-        uploadTask.setStatus(0);
+        uploadTask.setStatus(UploadStatus.UPLOADING.getCode());
         this.save(uploadTask);
         return uploadTask;
     }
@@ -68,7 +69,7 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
                 accessLogService.saveLogs(validLogs, uploadTask.getId());
             }
 
-            uploadTask.setStatus(1);
+            uploadTask.setStatus(UploadStatus.SUCCESS.getCode());
             uploadTask.setTotalRows(parseResult.getTotalRows());
             uploadTask.setSuccessRows(validLogs.size());
             uploadTask.setFailRows(parseResult.getErrors().size());
@@ -87,7 +88,7 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
         } catch (Exception e) {
             log.error("异步导入文件失败：{}", e.getMessage(), e);
             if (uploadTask != null) {
-                uploadTask.setStatus(2);
+                uploadTask.setStatus(UploadStatus.FAIL.getCode());
                 uploadTask.setFailDetail(e.getMessage());
                 uploadTask.setFinishTime(LocalDateTime.now());
                 this.updateById(uploadTask);

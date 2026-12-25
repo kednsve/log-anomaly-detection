@@ -2,6 +2,9 @@ package com.hzk.loganomaly.service.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.hzk.loganomaly.common.constant.AlertSource;
+import com.hzk.loganomaly.common.constant.AlertStatus;
+import com.hzk.loganomaly.common.constant.DetectResult;
 import com.hzk.loganomaly.entity.AccessLog;
 import com.hzk.loganomaly.entity.Alert;
 import com.hzk.loganomaly.rule.IpFeature;
@@ -42,20 +45,20 @@ public class RuleResultWriter {
         // 重置规则判断标记
         accessLogService.update(new LambdaUpdateWrapper<AccessLog>()
                                         .eq(AccessLog::getUploadTaskId, taskId)
-                                        .set(AccessLog::getRuleAbnormal, 0)
+                                        .set(AccessLog::getRuleAbnormal, DetectResult.NORMAL.getCode())
                                         .set(AccessLog::getRuleType, null)
                                         .setSql("final_abnormal = model_abnormal")
         );
         // both 回退到 model
         alertService.update(new LambdaUpdateWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)
-                                    .eq(Alert::getAlertSource, "both")
-                                    .set(Alert::getAlertSource, "model")
+                                    .eq(Alert::getAlertSource, AlertSource.BOTH.getSource())
+                                    .set(Alert::getAlertSource, AlertSource.MODEL.getSource())
         );
         //  删除单 rule 警告
         alertService.remove(new LambdaQueryWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)
-                                    .eq(Alert::getAlertSource, "rule")
+                                    .eq(Alert::getAlertSource, AlertSource.RULE.getSource())
         );
 
         //  规则命中的IP 写入规则检测结果和警告
@@ -78,9 +81,9 @@ public class RuleResultWriter {
             accessLogService.update(new LambdaUpdateWrapper<AccessLog>()
                                             .eq(AccessLog::getUploadTaskId, taskId)
                                             .eq(AccessLog::getIp, ip)
-                                            .set(AccessLog::getRuleAbnormal, 1)
+                                            .set(AccessLog::getRuleAbnormal, DetectResult.ABNORMAL.getCode())
                                             .set(AccessLog::getRuleType, ruleType)
-                                            .set(AccessLog::getFinalAbnormal, 1)
+                                            .set(AccessLog::getFinalAbnormal, DetectResult.ABNORMAL.getCode())
             );
 
             String alertType = ruleType.length() > 50 ? "多规则命中" : ruleType;
@@ -95,7 +98,7 @@ public class RuleResultWriter {
             Alert existing = modelAlerts.get(ip);
             if (existing != null) {
                 // 升级到 both
-                existing.setAlertSource("both");
+                existing.setAlertSource(AlertSource.BOTH.getSource());
                 existing.setAlertType(alertType);
                 existing.setDescription(description);
                 existing.setTriggerTime(featureMap.get(ip).getLastAccessTime());
@@ -105,10 +108,10 @@ public class RuleResultWriter {
                 alert.setTaskId(taskId);
                 alert.setIp(ip);
                 alert.setAlertType(alertType);
-                alert.setAlertSource("rule");
+                alert.setAlertSource(AlertSource.RULE.getSource());
                 alert.setDescription(description);
                 alert.setTriggerTime(featureMap.get(ip).getLastAccessTime());
-                alert.setStatus(0);
+                alert.setStatus(AlertStatus.UNPROCESSED.getCode());
                 inserts.add(alert);
             }
         }

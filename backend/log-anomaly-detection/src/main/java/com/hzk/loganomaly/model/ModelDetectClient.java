@@ -28,8 +28,8 @@ public class ModelDetectClient {
                 .requestFactory(factory)
                 .build();
         SimpleClientHttpRequestFactory onlineFactory = new SimpleClientHttpRequestFactory();
-        onlineFactory.setConnectTimeout(1000);
-        onlineFactory.setReadTimeout(2000);
+        onlineFactory.setConnectTimeout(config.getConnectTimeoutMs());
+        onlineFactory.setReadTimeout(config.getReadTimeoutMs());
         this.onlineClient = RestClient.builder()
                                       .baseUrl(config.getBaseUrl())
                                       .requestFactory(onlineFactory)

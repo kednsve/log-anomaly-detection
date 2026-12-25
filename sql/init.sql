@@ -117,4 +117,4 @@ CREATE TABLE `alert` (
 -- 注意: 下面这个密文对应的是 "123456"，可直接用
 -- =============================================
 INSERT INTO `user` (`username`, `password`, `nickname`, `role`)
-VALUES ('admin', '$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2', '管理员', 'admin');
+VALUES ('admin', '$2a$10$V09ET.ccaAV1drMPFsPQheeQe8gkMBEQy900k7TFiIR2/bxfMc6um', '管理员', 'admin');

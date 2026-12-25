@@ -1,25 +1,16 @@
 """
     模型推理接口
 """
-import time
-
-from fastapi import APIRouter, HTTPException
-
+from fastapi import HTTPException
 from api.schema import DetectRequest, DetectResponse, IpScore
 from core.inference import score_logs
 from db.database import load_logs
-
-router = APIRouter()
-
-
-@router.post("/detect", response_model=DetectResponse)
 
 
 def detect(req: DetectRequest):
     if req.taskId <= 0:
         raise HTTPException(status_code=400, detail="taskId 不合法")
 
-    start = time.perf_counter()
     logs = load_logs(req.taskId)
     if logs.empty:
         raise HTTPException(status_code=404, detail="该任务没有可检测的访问日志")

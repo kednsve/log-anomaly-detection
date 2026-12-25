@@ -7,18 +7,9 @@ import lombok.Getter;
  */
 @Getter
 public enum DetectMode {
-    /**
-     * 规则检测
-     */
     RULE("RULE"),
-    /**
-     * 模型检测
-     */
     MODEL("MODEL"),
-    /**
-     * 规则 + 模型检测
-     */
-    ALL("ALL");
+    BOTH("BOTH");
 
     private final String mode;
 
