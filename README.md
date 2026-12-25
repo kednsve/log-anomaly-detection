@@ -15,13 +15,13 @@
 
 | 模块 | 状态 | 说明 |
 | --- | --- | --- |
-| JWT 登录 | 已实现 | `POST /login`，`PUT /login` 可重置 admin 密码 |
-| CSV 异步上传 | 已实现 | 上传后创建任务，后台解析入库，支持轮询与分页查询 |
-| 访问日志查询/更新 | 已实现 | `GET /AccessLog/query`、`PUT /AccessLog/update` |
-| 告警查询/更新 | 已实现 | `GET /Alert/query`、`PUT /Alert/update` |
+| JWT 登录 | 已实现 | `POST /api/login`，`PUT /api/login` 可重置 admin 密码 |
+| CSV 异步上传 | 已实现 | 上传后创建任务，后台解析入库，支持按任务 ID 轮询与分页查询 |
+| 访问日志查询/更新 | 已实现 | `GET /api/access-log`、`PUT /api/access-log/{id}` |
+| 告警查询/更新 | 已实现 | `GET /api/alert`、`PUT /api/alert/{id}` |
 | 规则引擎 | 已实现 | 三条规则：高频访问、大量 404、认证失败；生成告警、回写标记并记录 `rule_detect` 状态 |
-| Python 模型检测 | 已实现 | FastAPI 推理服务（`/detect`、`/online`）+ Java 客户端；Isolation Forest 输出每 IP 异常分数，与规则层合并告警并支持幂等重跑 |
-| 异步检测 | 已实现 | 三个检测入口均为「提交即返回」，前端轮询 `/uploadTask/polling` 获取 `rule_detect` / `model_detect` 与检测摘要 |
+| Python 模型检测 | 已实现 | FastAPI 推理服务（`POST /api/detect`、`GET /api/online`）+ Java 客户端；Isolation Forest 输出每 IP 异常分数，与规则层合并告警并支持幂等重跑 |
+| 异步检测 | 已实现 | `POST /api/detect`（`mode` 为 `RULE` / `MODEL` / `BOTH`）为「提交即返回」，前端轮询 `GET /api/upload-task/{taskId}` 获取 `rule_detect` / `model_detect` 与检测摘要 |
 | 统计接口 | 未实现 | — |
 | Vue 前端 | 未实现 | 仅有结构规划（见设计文档 06） |
 | Redis | 未启用 | 依赖与配置均处于注释状态 |
@@ -37,7 +37,7 @@
 
 规则层把请求级日志按 IP 聚合为行为特征，用 `application.yml` 中的阈值判定，将结果写入 `access_log.rule_abnormal` / `rule_type` / `final_abnormal`，并为每个异常 IP 生成一条 `alert`。模型层由独立 FastAPI 服务提供：`db` 按任务读取 `access_log`，`core/features.py` 聚合 25 个行为特征，加载 `models/isolation_forest.joblib` 输出每个 IP 的异常分数，Java 再回写 `access_log.model_score` / `model_abnormal` / `final_abnormal`。`final_abnormal = rule_abnormal OR model_abnormal`，告警来源通过 `alert_source` 区分 `rule` / `model` / `both`；两层检测均支持幂等重跑。
 
-三个检测入口（`/Detect/runRule`、`/Detect/runModel`、`/Detect/runAll`）都是异步提交：接口立即返回，客户端轮询 `/uploadTask/polling` 的 `rule_detect` / `model_detect` 状态，完成后可从 `rule_detail` / `model_detail` 读取耗时与异常数摘要。
+检测入口为 `POST /api/detect`，请求体 `{"id": taskId, "mode": "RULE" | "MODEL" | "BOTH"}`，三种模式均为异步提交：接口立即返回，客户端轮询 `GET /api/upload-task/{taskId}` 的 `rule_detect` / `model_detect` 状态，完成后可从 `rule_detail` / `model_detail` 读取耗时与异常数摘要。
 
 原设计中的「慢响应」规则已移除：当前合成数据没有真实慢速攻击样本，开启只会产生误报；待数据生成器修正后再恢复。
 
@@ -83,7 +83,7 @@ Redis 依赖已注释，当前未使用。
 | --- | --- |
 | Python | 3.12.10（`.venv`） |
 | pandas / numpy | 数据清洗与采样 |
-| FastAPI | 推理服务：`POST /detect`（模型打分）、`GET /online`（探活） |
+| FastAPI | 推理服务：`POST /api/detect`（模型打分）、`GET /api/online`（探活） |
 | ip2region | 离线 IP 归属地查询（`ipdb/ip2region_v4.xdb`） |
 | scikit-learn / joblib | Isolation Forest 训练、离线评估与推理加载 |
 | pymysql / SQLAlchemy / uvicorn | 推理服务读取 MySQL 与 HTTP 服务 |
@@ -111,7 +111,7 @@ mvn spring-boot:run
 .venv/Scripts/python.exe -m uvicorn main:app --reload --port 8000
 ```
 
-接口默认监听 `http://localhost:8080`，除 `/login` 外需携带 `Authorization: Bearer <token>`。规则检测不依赖 Python；模型检测与「全部检测」需要 8000 端口的推理服务在线。检测接口为异步提交，前端/测试通过 `GET /uploadTask/polling?taskId=` 观察 `rule_detect` / `model_detect` 状态与 `rule_detail` / `model_detail` 摘要。
+接口默认监听 `http://localhost:8080`，统一挂在 `/api` 下；除 `/api/login` 外需携带 `Authorization: Bearer <token>`。列表查询使用查询参数，更新使用 `PUT /api/.../{id}` + JSON 请求体。规则检测不依赖 Python；模型检测与「全部检测」需要 8000 端口的推理服务在线（可用 `GET /api/detect/online` 预检）。检测接口为异步提交，前端/测试通过 `GET /api/upload-task/{taskId}` 观察 `rule_detect` / `model_detect` 状态与 `rule_detail` / `model_detail` 摘要。
 
 ## 七、设计文档
 

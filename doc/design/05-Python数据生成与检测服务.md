@@ -14,9 +14,9 @@ backend/detection-service/
 ├── train/train.py             # 离线训练与跨文件评估
 ├── db/database.py             # MySQL 只读客户端（load_logs）
 ├── api/schema.py              # 请求/响应模型
-├── api/detect.py              # POST /detect 推理路由
+├── api/detect.py              # detect(req) 推理函数
 ├── models/                    # 训练产物（isolation_forest.joblib）
-├── main.py                    # FastAPI 入口（/detect + /online）
+├── main.py                    # FastAPI 入口（/api/detect + /api/online）
 ├── requirements.txt           # 依赖版本（Python 3.12）
 ├── ipdb/
 │   └── ip2region_v4.xdb       # 离线 IP 归属地库（已跟踪）
@@ -43,9 +43,9 @@ backend/detection-service/
 
 处理流程：
 
-1. 只读取 7 列：`Dst Port, Protocol, Timestamp, Flow Duration, TotLen Fwd Pkts, TotLen Bwd Pkts, Label`，其余列忽略；
-2. 丢弃标签为空、NaN 以及标签为表头值 `Label` 的行；
-3. `Timestamp` 按 `%d/%m/%Y %H:%M:%S` 解析，并按上述列去重；
+1. 只读取 7 列：`Dst Port, Protocol, Timestamp, Flow Duration, TotLen Fwd Pkts, TotLen Bwd Pkts, Label`，其余列忽略；文件按 `utf-8-sig` 读取，坏行跳过；
+2. 丢弃标签为空、NaN 以及标签为表头值 `Label` 的行；关键数值列转为数值，无穷大值替换为 0；
+3. `Timestamp` 按 `%d/%m/%Y %H:%M:%S` 解析，解析失败的行丢弃，并按上述列去重；
 4. 正常流和攻击流**分开做端口过滤**：
    - 攻击流：HTTP 端口行数达到 `need_attack` 时保留 HTTP 端口，否则回退到全部端口；
    - 正常流：HTTP 端口行数达到 `need_benign` 时保留 HTTP 端口，否则回退到全部端口，只保留 TCP/UDP 行，并将输出端口统一映射为 80；
@@ -57,8 +57,11 @@ backend/detection-service/
 
 采样与分块：
 
+- 每个文件的随机种子为 `RANDOM_SEED + 文件排序索引`（`RANDOM_SEED=42`，定义在 `clean_data.py`），重新生成结果一致；
 - 正常流量按 5 分钟间隔切会话，每块最多 20 行；
 - 攻击流量按 10 分钟切 campaign，每块最多 20 行；
+- 随机打乱时间块并依次挑选，直到累计行数达到目标；块大小超过剩余目标时，在块内随机截取一段连续行；
+- 正常流或攻击流任一侧为空时跳过该文件；
 - 会话/块分配给 IP 画像：正常流按权重随机分配；攻击流先保证每个攻击画像拿到一个块（选中块不少于 20 个时），其余按权重分配；
 - 攻击流的权重在画像 shuffle **之后**计算，避免权重和画像错位。
 
@@ -192,8 +195,8 @@ FastAPI 服务由 `main.py` 启动，提供两个接口：
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /online` | 探活，返回 `{"status": "ok"}`，供 Java 调用前检查 |
-| `POST /detect` | 按任务 ID 读取访问日志、聚合特征、加载模型打分 |
+| `GET /api/online` | 探活，返回 `{"code": 200, "msg": "model online", "data": null}`，供 Java 调用前检查 |
+| `POST /api/detect` | 按任务 ID 读取访问日志、聚合特征、加载模型打分 |
 
 代码结构：
 
@@ -201,11 +204,11 @@ FastAPI 服务由 `main.py` 启动，提供两个接口：
 db/database.py      # SQLAlchemy engine + load_logs(task_id)
 core/inference.py   # score_logs(logs)：加载 joblib、build_features、打分
 api/schema.py       # DetectRequest / IpScore / DetectResponse
-api/detect.py       # POST /detect 路由
-main.py             # FastAPI 应用 + GET /online
+api/detect.py       # detect(req)：推理逻辑（由 main.py 挂载路由）
+main.py             # FastAPI 应用 + /api 路由（/api/detect、/api/online）
 ```
 
-`POST /detect` 请求：
+`POST /api/detect` 请求：
 
 ```json
 {"taskId": 6}
@@ -237,7 +240,7 @@ main.py             # FastAPI 应用 + GET /online
 
 - Python 只读 `access_log`，不修改 `upload_task`、不写 `alert`；
 - Java 负责调用 Python、写 `model_score` / `model_abnormal` / `final_abnormal`、合并告警，并维护 `model_detect` 状态与 `model_detail` 摘要；
-- Java 调用前先请求 `GET /online`（1s 连接 / 2s 读超时）；离线时该次模型检测失败（`model_detect=3`），日志提示「模型检测服务离线」。
+- Java 的 `ModelDetectClient` 以 `http://localhost:8000/api` 为 base-url，调用前先请求 `GET /online`（即 `/api/online`，3s 连接 / 60s 读超时）；离线时该次模型检测失败（`model_detect=3`），日志提示「模型检测服务离线」。
 
 ## 六、运行方式
 
@@ -255,4 +258,6 @@ main.py             # FastAPI 应用 + GET /online
 # 也可以直接运行：.venv/Scripts/python.exe main.py
 ```
 
-Java 侧的模型检测（`/Detect/runModel`、`/Detect/runAll`）依赖该服务在线；规则检测不受影响。
+`train.train` 支持 `--holdout <stem>` 只评估指定文件（例如 `--holdout Friday1`）；评估后仍会用全部 train 数据重训并保存最终模型。
+
+Java 侧的模型检测（`POST /api/detect`，`mode` 为 `MODEL` 或 `BOTH`）依赖该服务在线；规则检测（`mode=RULE`）不受影响。
