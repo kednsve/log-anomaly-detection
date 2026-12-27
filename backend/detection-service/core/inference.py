@@ -1,9 +1,15 @@
 import joblib
 import pandas as pd
+import logging
 from sklearn.ensemble import IsolationForest
-
 from config import MODEL_PATH
 from core.features import build_features
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 _bundle = None
 
@@ -12,6 +18,7 @@ def get_bundle():
     """懒加载模型"""
     global _bundle
     if _bundle is None:
+        logger.info("加载模型")
         _bundle = joblib.load(MODEL_PATH)
     return _bundle
 
@@ -27,6 +34,8 @@ def score_logs(logs: pd.DataFrame) -> pd.DataFrame:
     pred = model.predict(X)
     # 分数越高越异常
     score = -model.decision_function(X)
+
+    logger.info("模型检测完成")
 
     result = features[["ip"]].copy()
     result["score"] = score

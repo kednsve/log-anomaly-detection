@@ -7,3 +7,5 @@ joblib==1.6.0
 PyMySQL==1.2.4
 SQLAlchemy==2.1.8
 py-ip2region==3.0.6
+
+pydantic
