@@ -20,13 +20,13 @@ detect_router = APIRouter(prefix="/detect", tags=["检测服务"])
 @detect_router.post("", response_model=DetectResponse, summary="模型检测")
 def detect(req: DetectRequest):
     if req.taskId <= 0:
-        logger.exception("taskId 不合法")
+        logger.warning("taskId 不合法")
         raise HTTPException(status_code=400, detail="taskId 不合法")
 
     logs = load_logs(req.taskId)
 
     if logs.empty:
-        logger.exception("该任务没有可检测的访问日志")
+        logger.warning("该任务没有可检测的访问日志")
         raise HTTPException(status_code=404, detail="该任务没有可检测的访问日志")
 
     logger.info(f"检测任务：{req.taskId}")

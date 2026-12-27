@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.hzk.loganomaly.common.constant.*;
 import com.hzk.loganomaly.entity.AccessLog;
 import com.hzk.loganomaly.entity.Alert;
+import com.hzk.loganomaly.mapper.AccessLogMapper;
 import com.hzk.loganomaly.rule.IpFeature;
+import com.hzk.loganomaly.rule.ModelIpSummary;
 import com.hzk.loganomaly.rule.RuleHit;
 import com.hzk.loganomaly.service.AccessLogService;
 import com.hzk.loganomaly.service.AlertService;
@@ -26,6 +28,7 @@ public class RuleResultWriter {
 
     private final AccessLogService accessLogService;
     private final AlertService alertService;
+    private final AccessLogMapper accessLogMapper;
 
     /**
      * 写回
@@ -47,12 +50,35 @@ public class RuleResultWriter {
                                         .set(AccessLog::getRuleType, null)
                                         .setSql("final_abnormal = model_abnormal")
         );
-        // both 回退到 model
-        alertService.update(new LambdaUpdateWrapper<Alert>()
-                                    .eq(Alert::getTaskId, taskId)
-                                    .eq(Alert::getAlertSource, AlertSource.BOTH.getSource())
-                                    .set(Alert::getAlertSource, AlertSource.MODEL.getSource())
-        );
+        // both 回退到 model：同时用访问日志中保存的模型结果恢复模型层告警内容
+        List<Alert> bothAlerts = alertService.list(new LambdaQueryWrapper<Alert>()
+                                                          .eq(Alert::getTaskId, taskId)
+                                                          .eq(Alert::getAlertSource, AlertSource.BOTH.getSource()));
+        if (!bothAlerts.isEmpty()) {
+            Map<String, ModelIpSummary> modelInfo = accessLogMapper.selectModelAbnormalSummary(taskId)
+                                                                   .stream()
+                                                                   .collect(Collectors.toMap(
+                                                                           ModelIpSummary::getIp,
+                                                                           m -> m
+                                                                   ));
+            for (Alert alert : bothAlerts) {
+                ModelIpSummary info = modelInfo.get(alert.getIp());
+                alert.setAlertSource(AlertSource.MODEL.getSource());
+                alert.setAlertType("模型检测异常");
+                if (info != null && info.getModelScore() != null) {
+                    alert.setDescription(String.format(
+                            "Isolation Forest 判定为异常，异常分数 %.4f",
+                            info.getModelScore()
+                    ));
+                } else {
+                    alert.setDescription("Isolation Forest 判定为异常");
+                }
+                if (info != null && info.getLastAccessTime() != null) {
+                    alert.setTriggerTime(info.getLastAccessTime());
+                }
+                alertService.updateById(alert);
+            }
+        }
         //  删除单 rule 警告
         alertService.remove(new LambdaQueryWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)

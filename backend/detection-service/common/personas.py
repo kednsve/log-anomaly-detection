@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import ip2region.util as util
 import ip2region.searcher as xdb
 
-from config import IPDB_PATH
+from common.config import IPDB_PATH
 
 # ================= 配置区 =================
 BENIGN_IP_COUNT = 200        # 正常用户 IP 数量

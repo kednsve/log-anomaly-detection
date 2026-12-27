@@ -3,7 +3,7 @@
 from pathlib import Path
 
 # 服务根目录：backend/detection-service
-SERVICE_DIR = Path(__file__).resolve().parent
+SERVICE_DIR = Path(__file__).resolve().parents[1]
 
 # 仓库根目录：log-anomaly-detection
 PROJECT_ROOT = SERVICE_DIR.parents[1]

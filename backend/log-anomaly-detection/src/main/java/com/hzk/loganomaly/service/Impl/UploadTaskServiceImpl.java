@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -30,8 +31,11 @@ import java.util.List;
 public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadTask> implements UploadTaskService {
     private final AccessLogService accessLogService;
 
+    private static final int FAIL_DETAIL_MAX_LENGTH = 5000;
+
     /**
      * 上传任务创建
+     *
      * @param fileName 文件名
      * @return 返回上传任务对象
      */
@@ -45,7 +49,8 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
     }
 
     /**
-     *  后台异步上传
+     * 后台异步上传
+     *
      * @param taskId 任务id
      * @param file   上传的文件
      */
@@ -69,16 +74,26 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
                 accessLogService.saveLogs(validLogs, uploadTask.getId());
             }
 
+            List<String> errors = new ArrayList<>(parseResult.getErrors());
+            int total = errors.size();
+            String failDetailJson = "[]";
+            if (total != 0) {
+                errors.add(0, "共" + total + "条错误");
+                failDetailJson = JSON.toJSONString(errors);
+                if ((failDetailJson.length() > FAIL_DETAIL_MAX_LENGTH && errors.size() > 1)) {
+                    int keep = total;
+                    while (failDetailJson.length() > FAIL_DETAIL_MAX_LENGTH && errors.size() > 1) {
+                        errors.remove(keep);
+                        keep--;
+                        errors.set(0, "共" + total + "条错误，保留" + keep + "条");
+                        failDetailJson = JSON.toJSONString(errors);
+                    }
+                }
+            }
             uploadTask.setStatus(UploadStatus.SUCCESS.getCode());
             uploadTask.setTotalRows(parseResult.getTotalRows());
             uploadTask.setSuccessRows(validLogs.size());
             uploadTask.setFailRows(parseResult.getErrors().size());
-
-            List<String> errors = parseResult.getErrors();
-            String failDetailJson = JSON.toJSONString(errors);
-            if (failDetailJson.length() > 5000) {
-                failDetailJson = failDetailJson.substring(0, 5000) + "...(更多错误已省略)";
-            }
             uploadTask.setFailDetail(failDetailJson);
             uploadTask.setFinishTime(LocalDateTime.now());
             this.updateById(uploadTask);
@@ -102,6 +117,7 @@ public class UploadTaskServiceImpl extends ServiceImpl<UploadTaskMapper, UploadT
 
     /**
      * 分页查询
+     *
      * @param uploadTaskDTO 查询条件
      * @return 返回page对象
      */

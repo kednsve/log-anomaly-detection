@@ -21,6 +21,9 @@ public class AccessLogController {
     @PutMapping("/{id}")
     public Result update(@PathVariable Long id,@RequestBody AccessLog accessLog) {
         accessLog.setId(id);
+        if(accessLogService.getById(accessLog.getId())==null){
+            return Result.error(404,"该日志不存在");
+        }
         return Result.success(accessLogService.updateById(accessLog));
     }
 

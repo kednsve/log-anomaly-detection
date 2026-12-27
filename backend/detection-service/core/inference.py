@@ -2,7 +2,7 @@ import joblib
 import pandas as pd
 import logging
 from sklearn.ensemble import IsolationForest
-from config import MODEL_PATH
+from common.config import MODEL_PATH
 from core.features import build_features
 
 logging.basicConfig(

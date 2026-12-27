@@ -54,7 +54,7 @@
 | `Thursday1.csv` | 2018-03-01 | Infiltration |
 | `Friday3.csv` | 2018-03-02 | Bot |
 
-`data/cleaned/` 由 `clean_data.py` 生成，每个原始文件对应 `-train.csv`、`-demo.csv`、`-truth.csv` 三份数据。
+`data/cleaned/` 由 `common/clean_data.py` 生成，每个原始文件对应 `-train.csv`、`-demo.csv`、`-truth.csv` 三份数据。
 
 ## 五、技术栈
 
@@ -102,7 +102,7 @@ mysql -u root -p < sql/init.sql
 mvn spring-boot:run
 
 # 3. 生成清洗数据（在 backend/detection-service/ 下）
-.venv/Scripts/python.exe clean_data.py
+.venv/Scripts/python.exe -m common.clean_data
 
 # 4. 训练模型（生成 models/isolation_forest.joblib）
 .venv/Scripts/python.exe -m train.train --contamination 0.12

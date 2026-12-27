@@ -1,8 +1,6 @@
-from typing import Iterator
-
 from pandas import DataFrame
 from sqlalchemy import create_engine, text
-from config import DB_HOST, DB_NAME, DB_PORT, DB_USER, DB_PASSWORD
+from common.config import DB_HOST, DB_NAME, DB_PORT, DB_USER, DB_PASSWORD
 import pandas as pd
 import logging
 

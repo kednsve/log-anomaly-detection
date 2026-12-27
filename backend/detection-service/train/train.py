@@ -14,7 +14,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from config import (
+from common.config import (
     CLEANED_DIR,
     DEFAULT_CONTAMINATION,
     MODEL_DIR,
@@ -41,7 +41,7 @@ def make_model(contamination: float) -> IsolationForest:
 
 
 def evaluate_holdout(stem, train_features, demo_features, truth, contamination):
-    """用其余文件的 train 训练，在 stem 的 demo 上评估。"""
+    """留一文件交叉验证用其余文件的 train 训练，在 stem 的 demo 上评估。"""
     train_X = pd.concat(
         [features for name, features in train_features.items() if name != stem],
         ignore_index=True,

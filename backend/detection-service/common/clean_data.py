@@ -10,7 +10,7 @@ IP 画像、URL/状态码/UA 行为和响应时间生成在 personas.py 中。�
 读取与清洗 -> 计算目标行数 -> 切会话/战役 -> 分配给 IP -> 写出 CSV。
 
 运行方式（在 detection-service 目录下）：
-    .venv/Scripts/python.exe clean_data.py
+    .venv/Scripts/python.exe -m common.clean_data
 """
 
 import glob
@@ -21,8 +21,8 @@ from collections import Counter
 
 import pandas as pd
 
-from config import CLEANED_DIR, DATA_DIR, SAMPLE_SIZE
-from personas import (
+from common.config import CLEANED_DIR, DATA_DIR, SAMPLE_SIZE
+from common.personas import (
     build_personas,
     make_attack_behavior,
     make_normal_behavior,

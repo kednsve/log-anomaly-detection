@@ -44,7 +44,7 @@ public class ModelResultWriter {
      */
     @Transactional(rollbackFor = Exception.class)
     public int write(Long taskId, ModelDetectResponse response) {
-        // 1. 重置模型标记
+        // 重置模型标记
         accessLogService.update(
                 new LambdaUpdateWrapper<AccessLog>()
                         .eq(AccessLog::getUploadTaskId, taskId)
@@ -52,7 +52,7 @@ public class ModelResultWriter {
                         .set(AccessLog::getModelAbnormal, DetectResult.NORMAL.getCode())
                         .setSql("final_abnormal = rule_abnormal"));
 
-        // 2. 告警合并：both → rule（保留规则层内容），再删模型层告警
+        // 告警合并：both → rule（保留规则层内容），再删模型层告警
         alertService.update(new LambdaUpdateWrapper<Alert>()
                                     .eq(Alert::getTaskId, taskId)
                                     .eq(Alert::getAlertSource, AlertSource.BOTH.getSource())
@@ -61,7 +61,7 @@ public class ModelResultWriter {
                                     .eq(Alert::getTaskId, taskId)
                                     .eq(Alert::getAlertSource, AlertSource.MODEL.getSource()));
 
-        // 3. 规则层告警，按 IP 建索引
+        // 规则层告警，按 IP 建索引
         Map<String, Alert> ruleAlerts = alertService
                 .list(new LambdaQueryWrapper<Alert>().eq(Alert::getTaskId, taskId))
                 .stream()
@@ -96,7 +96,7 @@ public class ModelResultWriter {
                     alert.setIp(score.getIp());
                     alert.setAlertType("模型检测异常");
                     alert.setAlertSource(AlertSource.MODEL.getSource());
-                    alert.setDescription(String.format("Isolation Forest 判定为异常，异常分数 %.2f",score.getScore()));
+                    alert.setDescription(String.format("Isolation Forest 判定为异常，异常分数 %.4f",score.getScore()));
                     alert.setTriggerTime(parseTime(score.getLastAccessTime()));
                     alert.setStatus(AlertStatus.UNPROCESSED.getCode());
                     inserts.add(alert);

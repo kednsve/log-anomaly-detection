@@ -6,15 +6,16 @@
 
 ```text
 backend/detection-service/
-├── config.py                  # 路径、采样、训练常量与数据库连接
-├── clean_data.py              # 数据清洗、采样、生成训练/演示/真值文件
-├── personas.py                # 合成 IP 画像与访问行为
+├── common/                    # 通用模块
+│   ├── config.py              # 路径、采样、训练常量与数据库连接
+│   ├── clean_data.py          # 数据清洗、采样、生成训练/演示/真值文件
+│   └── personas.py            # 合成 IP 画像与访问行为
 ├── core/features.py           # IP 级特征聚合（build_features）
-├── core/inference.py          # 模型加载与打分（score_logs）
+├── core/inference.py          # 模型懒加载与打分（get_bundle、score_logs）
 ├── train/train.py             # 离线训练与跨文件评估
 ├── db/database.py             # MySQL 只读客户端（load_logs）
 ├── api/schema.py              # 请求/响应模型
-├── api/detect.py              # detect(req) 推理函数
+├── api/detect.py              # /detect 路由（APIRouter + detect 处理函数）
 ├── models/                    # 训练产物（isolation_forest.joblib）
 ├── main.py                    # FastAPI 入口（/api/detect + /api/online）
 ├── requirements.txt           # 依赖版本（Python 3.12）
@@ -31,7 +32,7 @@ backend/detection-service/
 
 ## 二、数据生成脚本
 
-### 2.1 clean_data.py
+### 2.1 common/clean_data.py
 
 读取 `data/*.csv`，为每个原始文件生成三份数据到 `data/cleaned/`：
 
@@ -39,7 +40,7 @@ backend/detection-service/
 - `<stem>-demo.csv`：后 30%；
 - `<stem>-truth.csv`：IP 级真值（`ip, is_attack, label, attack_type, request_count, location, user_agent`）。
 
-输入/输出目录和 `SAMPLE_SIZE` 来自 `config.py`（`DATA_DIR`、`CLEANED_DIR`、`SAMPLE_SIZE=30000`），不再硬编码本机路径。
+输入/输出目录和 `SAMPLE_SIZE` 来自 `common/config.py`（`DATA_DIR`、`CLEANED_DIR`、`SAMPLE_SIZE=30000`），不再硬编码本机路径。
 
 处理流程：
 
@@ -57,7 +58,7 @@ backend/detection-service/
 
 采样与分块：
 
-- 每个文件的随机种子为 `RANDOM_SEED + 文件排序索引`（`RANDOM_SEED=42`，定义在 `clean_data.py`），重新生成结果一致；
+- 每个文件的随机种子为 `RANDOM_SEED + 文件排序索引`（`RANDOM_SEED=42`，定义在 `common/clean_data.py`），重新生成结果一致；
 - 正常流量按 5 分钟间隔切会话，每块最多 20 行；
 - 攻击流量按 10 分钟切 campaign，每块最多 20 行；
 - 随机打乱时间块并依次挑选，直到累计行数达到目标；块大小超过剩余目标时，在块内随机截取一段连续行；
@@ -72,7 +73,7 @@ backend/detection-service/
 - train/demo 是按时间 7:3 切分，**同一个 IP 可能同时出现在两边**，模型评估必须跨文件留出；
 - `ATTACK_RATIO` 是攻击行数上限，不是严格的输出占比上限；当前 30k 数据正常行充足，攻击量足够的文件实际接近 30%，Friday2 因攻击行少约为 1.9%。
 
-### 2.2 personas.py
+### 2.2 common/personas.py
 
 提供合成行为层：
 
@@ -82,13 +83,13 @@ backend/detection-service/
 - 攻击画像：Botnet、BruteForce、DDoS、WebAttack、Infiltration、Other；
 - 标签映射：`Infilteration`（原始拼写错误）按 infiltration 处理；DoS/DDoS 映射为 DDoS 画像；`Brute Force -XSS` 映射为 BruteForce；`SQL Injection` 映射为 WebAttack；
 - URL、状态码、方法、响应时间合成时加入 10%–15% 的「看起来正常」的攻击请求，以及少量正常 404/500/POST 噪声，使两类数据不完全可分；
-- ip2region 数据库路径来自 `config.py` 的 `IPDB_PATH`。
+- ip2region 数据库路径来自 `common/config.py` 的 `IPDB_PATH`。
 
 ### 2.3 已知数据问题
 
 **慢速攻击不真实**
 
-`personas.py` 把所有 DoS/DDoS 标签（包括 `DoS-SlowHTTPTest`）统一映射为 DDoS 画像，响应时间合成得很快。因此数据中不存在真实的慢速攻击样本，Java 规则层的「慢响应」规则已移除。恢复慢响应检测需要先修改 `personas.py`，再补回特征和规则。
+`common/personas.py` 把所有 DoS/DDoS 标签（包括 `DoS-SlowHTTPTest`）统一映射为 DDoS 画像，响应时间合成得很快。因此数据中不存在真实的慢速攻击样本，Java 规则层的「慢响应」规则已移除。恢复慢响应检测需要先修改 `common/personas.py`，再补回特征和规则。
 
 **Friday1 原始数据攻击占比高**
 
@@ -147,7 +148,7 @@ IsolationForest(
 
 训练时**不使用 truth 标签**，truth 只用于评估，保持无监督异常检测的定位。
 
-当前 30k 数据、`contamination=0.12` 的一次交叉评估结果：
+当前 30k 数据、`contamination=0.12` 的 6 折留一文件交叉验证结果：
 
 | 指标 | 值 |
 | --- | --- |
@@ -157,7 +158,19 @@ IsolationForest(
 | 平均 AUC | 0.995 |
 | 平均 PR-AUC | 0.961 |
 
-分类型召回：
+分文件结果：
+
+| 留出文件 | 测试 IP 数 | 攻击 IP 数 | Precision | Recall | F1 | AUC | PR-AUC | 分类型检出 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Friday1 | 145 | 19 | 0.739 | 0.895 | 0.810 | 0.987 | 0.929 | DDoS 17/19（89.5%） |
+| Friday2 | 146 | 9 | 0.562 | 1.000 | 0.720 | 1.000 | 1.000 | BruteForce 6/6、WebAttack 3/3 |
+| Friday3 | 143 | 20 | 0.667 | 1.000 | 0.800 | 0.994 | 0.952 | Botnet 20/20 |
+| Thursday1 | 146 | 20 | 0.800 | 1.000 | 0.889 | 0.998 | 0.990 | Infiltration 20/20 |
+| Wednesday1 | 144 | 19 | 0.760 | 1.000 | 0.864 | 1.000 | 1.000 | BruteForce 19/19 |
+| Wednesday2 | 151 | 20 | 0.923 | 0.600 | 0.727 | 0.993 | 0.893 | DDoS 12/20（60.0%） |
+| 平均 | — | — | 0.742 | 0.916 | 0.802 | 0.995 | 0.961 | — |
+
+分类型召回（6 折合计）：
 
 | 类型 | 检出 |
 | --- | --- |
@@ -195,17 +208,17 @@ FastAPI 服务由 `main.py` 启动，提供两个接口：
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /api/online` | 探活，返回 `{"code": 200, "msg": "model online", "data": null}`，供 Java 调用前检查 |
+| `GET /api/online` | 探活，调用 `get_bundle()` 尝试加载模型，成功返回 `{"code": 200, "msg": "model online", "data": null}`，供 Java 调用前检查 |
 | `POST /api/detect` | 按任务 ID 读取访问日志、聚合特征、加载模型打分 |
 
 代码结构：
 
 ```text
 db/database.py      # SQLAlchemy engine + load_logs(task_id)
-core/inference.py   # score_logs(logs)：加载 joblib、build_features、打分
-api/schema.py       # DetectRequest / IpScore / DetectResponse
-api/detect.py       # detect(req)：推理逻辑（由 main.py 挂载路由）
-main.py             # FastAPI 应用 + /api 路由（/api/detect、/api/online）
+core/inference.py   # get_bundle() 懒加载模型，score_logs(logs) 聚合特征并打分
+api/schema.py       # DetectRequest / IpScore / DetectResponse / CommonResponse
+api/detect.py       # APIRouter(prefix="/detect") 与路由处理函数 detect(req)
+main.py             # FastAPI 应用 + /api 路由；挂载 detect_router 并定义 GET /api/online
 ```
 
 `POST /api/detect` 请求：
@@ -240,7 +253,7 @@ main.py             # FastAPI 应用 + /api 路由（/api/detect、/api/online�
 
 - Python 只读 `access_log`，不修改 `upload_task`、不写 `alert`；
 - Java 负责调用 Python、写 `model_score` / `model_abnormal` / `final_abnormal`、合并告警，并维护 `model_detect` 状态与 `model_detail` 摘要；
-- Java 的 `ModelDetectClient` 以 `http://localhost:8000/api` 为 base-url，调用前先请求 `GET /online`（即 `/api/online`，3s 连接 / 60s 读超时）；离线时该次模型检测失败（`model_detect=3`），日志提示「模型检测服务离线」。
+- Java 的 `ModelDetectClient` 以 `http://localhost:8000/api` 为 base-url：探活请求 `GET /online` 使用 1000 ms 连接 / 3000 ms 读超时，检测请求 `POST /detect` 使用 3000 ms 连接 / 60000 ms 读超时；提交模型检测或全部检测前会先探活，离线时返回 503「模型检测离线」并拒绝提交；执行过程中模型服务异常时将对应检测状态置为失败（`model_detect=3`）。
 
 ## 六、运行方式
 
@@ -248,7 +261,7 @@ main.py             # FastAPI 应用 + /api 路由（/api/detect、/api/online�
 
 ```bash
 # 生成数据
-.venv/Scripts/python.exe clean_data.py
+.venv/Scripts/python.exe -m common.clean_data
 
 # 训练与评估，保存模型
 .venv/Scripts/python.exe -m train.train --contamination 0.12
